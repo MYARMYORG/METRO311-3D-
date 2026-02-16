@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Метро-2: Кабина с водителем</title>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/",
+                "postprocessing": "https://unpkg.com/postprocessing@3.2.1/dist/index.modern.js"
+            }
+        }
+    </script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Courier New', monospace;
+            background-color: black;
+        }
+        #menu {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #aaffff;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+        #menu h1 { font-size: 58px; text-shadow: 0 0 25px cyan; letter-spacing: 8px; }
+        #menu h2 { font-size: 24px; color: #88ddff; margin-bottom: 50px; }
+        #start-btn {
+            background: #003344; border: 3px solid #00ccff; color: white; padding: 18px 54px;
+            font-size: 32px; font-family: 'Courier New', monospace; border-radius: 60px;
+            cursor: pointer; box-shadow: 0 0 40px #00aaff; transition: 0.3s; letter-spacing: 6px;
+        }
+        #start-btn:hover { background: #006688; box-shadow: 0 0 80px #00ddff; border-color: #fff; }
+        #ui {
+            position: absolute; top: 20px; left: 20px; color: #ccffff;
+            background: rgba(0,15,30,0.85); padding: 16px 28px; border-left: 6px solid #00a8cc;
+            border-radius: 0 12px 12px 0; backdrop-filter: blur(8px); box-shadow: 0 0 25px #005566;
+            pointer-events: none; z-index: 300; letter-spacing: 2px;
+        }
+        #tasks-panel {
+            position: absolute; bottom: 30px; left: 30px; color: #d4ffff;
+            background: rgba(5,15,25,0.9); padding: 22px 35px; border-radius: 16px;
+            border: 1px solid #33ccff; backdrop-filter: blur(6px); box-shadow: 0 0 30px #006688;
+            pointer-events: none; z-index: 300; font-size: 18px; line-height: 1.9;
+            max-height: 50vh; overflow-y: auto;
+        }
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; width: 8px; height: 8px;
+            background: #aaffff; border-radius: 50%; transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px cyan; opacity: 0.9; pointer-events: none; z-index: 400;
+        }
+        #hint {
+            position: absolute; bottom: 30px; right: 30px; color: #ccffff;
+            background: rgba(0,0,0,0.8); padding: 18px 28px; border-radius: 12px;
+            border: 1px solid #55ccff; backdrop-filter: blur(5px); font-size: 16px;
+            pointer-events: none; z-index: 350; box-shadow: 0 0 20px #0077aa;
+        }
+        #warning {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 72px; color: red; text-shadow: 0 0 30px darkred; opacity: 0;
+            transition: opacity 1s; pointer-events: none; z-index: 600; font-weight: bold;
+        }
+        #fade {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: black; opacity: 0; pointer-events: none; transition: opacity 2s;
+            z-index: 1000;
+        }
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(0deg, rgba(0,200,255,0.02) 0px, rgba(255,0,255,0.02) 1px, transparent 3px);
+            pointer-events: none; z-index: 500;
+        }
+        #timer { display: none; }
+    </style>
+</head>
+<body>
+    <div id="menu">
+        <h1>🚇 МЕТРО-2</h1>
+        <h2>СОСТАВ №331 · ПРОВОДНИК</h2>
+        <div id="start-btn">НАЧАТЬ РЕЙС</div>
+    </div>
+    <div id="ui">🚇 МЕТРО-2 · СОСТАВ №331 · 4 ВАГОНА</div>
+    <div id="tasks-panel">
+        📋 ЗАДАНИЯ (16):<br>
+        • ВАГОН 1: Кнопка связи — <span id="task1">❌</span><br>
+        • ВАГОН 1: Чемодан — <span id="task2">❌</span><br>
+        • ВАГОН 1: Схема — <span id="task3">❌</span><br>
+        • ВАГОН 1: Радио — <span id="task4">❌</span><br>
+        • ВАГОН 1: Зеркало — <span id="task5">❌</span><br>
+        • ВАГОН 2: Огнетушитель — <span id="task6">❌</span><br>
+        • ВАГОН 2: Телефон — <span id="task7">❌</span><br>
+        • ВАГОН 2: Вентиль — <span id="task8">❌</span><br>
+        • ВАГОН 2: Табличка — <span id="task9">❌</span><br>
+        • ВАГОН 3: Противогаз — <span id="task10">❌</span><br>
+        • ВАГОН 3: Аптечка — <span id="task11">❌</span><br>
+        • ВАГОН 3: Портфель — <span id="task12">❌</span><br>
+        • ВАГОН 3: Рычаг — <span id="task13">❌</span><br>
+        • ВАГОН 4: Пульт — <span id="task14">❌</span><br>
+        • ВАГОН 4: Записка — <span id="task15">❌</span><br>
+        • ВАГОН 4: Красная лампа — <span id="task16">❌</span><br>
+        <span style="color:#ffaa00;">⚡ Секрет: флешка на полу в первом вагоне</span>
+    </div>
+    <div id="crosshair"></div>
+    <div id="hint">
+        🎮 [WASD] — ходьба | [E] — действие | [F] — антивирус<br>
+        👥 Люди исчезнут после всех заданий, затем БЕГИ!
+    </div>
+    <div id="warning">⚠️ БЕГИ ⚠️</div>
+    <div id="fade"></div>
+    <div class="overlay"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { FilmPass } from 'three/addons/postprocessing/FilmPass.js';
+        import { GlitchPass } from 'three/addons/postprocessing/GlitchPass.js';
+        import { RGBShiftShader } from 'three/addons/shaders/RGBShiftShader.js';
+        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+        // --- Элементы интерфейса ---
+        const menu = document.getElementById('menu');
+        const startBtn = document.getElementById('start-btn');
+        const warningDiv = document.getElementById('warning');
+        const fadeDiv = document.getElementById('fade');
+
+        // --- Состояние игры ---
+        let gameStarted = false;
+        let gameOver = false;
+        let tasksCompleted = 0;
+        const tasks = {
+            task1: false, task2: false, task3: false, task4: false, task5: false,
+            task6: false, task7: false, task8: false, task9: false, task10: false,
+            task11: false, task12: false, task13: false, task14: false, task15: false, task16: false
+        };
+        let allTasksFinished = false;
+        let chaseActive = false;
+        let monsterActive = false;
+        let hasUSB = false;
+        let people = [];
+        let interactiveObjects = [];
+        let monsterSprite; // спрайт-монстр
+        let trainGroup;
+        let interiorLights = [];
+        let eyeGroup;
+        let driverPerson; // человек в кабине
+
+        // --- Таймер (скрытый) ---
+        let disappearanceTimer = null;
+        const DISAPPEAR_TIME = 60; // 60 секунд
+
+        // --- Инициализация сцены ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a1018);
+        scene.fog = new THREE.FogExp2(0x0a1018, 0.025);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.01, 100);
+        camera.position.set(0, 1.7, 5); // старт в первом вагоне
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        document.body.appendChild(renderer.domElement);
+
+        // --- Пост-эффекты ---
+        const composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.2, 0.8);
+        bloomPass.threshold = 0.2;
+        bloomPass.strength = 0.6;
+        bloomPass.radius = 0.7;
+        composer.addPass(bloomPass);
+
+        const filmPass = new FilmPass(0.45, 0.65, 2048, false);
+        filmPass.renderToScreen = false;
+        composer.addPass(filmPass);
+
+        const glitchPass = new GlitchPass();
+        glitchPass.goWild = false;
+        glitchPass.renderToScreen = false;
+        composer.addPass(glitchPass);
+
+        const rgbShiftPass = new ShaderPass(RGBShiftShader);
+        rgbShiftPass.uniforms['amount'].value = 0.0015;
+        rgbShiftPass.renderToScreen = false;
+        composer.addPass(rgbShiftPass);
+
+        // --- Управление ---
+        const controls = new PointerLockControls(camera, renderer.domElement);
+        controls.enabled = false;
+
+        const moveState = { forward: false, backward: false, left: false, right: false, speed: 2.0 };
+        const velocity = new THREE.Vector3();
+        const direction = new THREE.Vector3();
+
+        document.addEventListener('keydown', (e) => {
+            if (!controls.isLocked || !gameStarted || gameOver) return;
+            switch(e.code) {
+                case 'KeyW': moveState.forward = true; break;
+                case 'KeyA': moveState.left = true; break;
+                case 'KeyS': moveState.backward = true; break;
+                case 'KeyD': moveState.right = true; break;
+                case 'ShiftLeft': moveState.speed = 4.0; break;
+            }
+        });
+        document.addEventListener('keyup', (e) => {
+            if (!gameStarted) return;
+            switch(e.code) {
+                case 'KeyW': moveState.forward = false; break;
+                case 'KeyA': moveState.left = false; break;
+                case 'KeyS': moveState.backward = false; break;
+                case 'KeyD': moveState.right = false; break;
+                case 'ShiftLeft': moveState.speed = 2.0; break;
+            }
+        });
+
+        // --- Функция обновления UI заданий ---
+        function updateTaskUI() {
+            for (let i = 1; i <= 16; i++) {
+                const el = document.getElementById(`task${i}`);
+                if (el) el.innerHTML = tasks[`task${i}`] ? '✅' : '❌';
+            }
+            // Проверяем, все ли задания выполнены
+            if (!allTasksFinished && tasksCompleted === 16) {
+                allTasksFinished = true;
+                startDisappearanceTimer();
+            }
+        }
+
+        // --- Запуск скрытого таймера исчезновения людей ---
+        function startDisappearanceTimer() {
+            if (disappearanceTimer) clearTimeout(disappearanceTimer);
+            disappearanceTimer = setTimeout(() => {
+                // Люди исчезают
+                people.forEach(p => p.visible = false);
+                // Появляется монстр-спрайт
+                monsterSprite.visible = true;
+                monsterActive = true;
+                chaseActive = true;
+                warningDiv.style.opacity = 1;
+                setTimeout(() => warningDiv.style.opacity = 0, 4000);
+                // Запускаем погоню
+            }, DISAPPEAR_TIME * 1000);
+        }
+
+        // --- Концовки ---
+        function badEnding() {
+            gameOver = true;
+            fadeDiv.style.opacity = 1;
+            setTimeout(() => {
+                document.getElementById('ui').innerHTML = '💀 Ты погиб. Конец.';
+                document.getElementById('tasks-panel').style.display = 'none';
+                document.getElementById('hint').style.display = 'none';
+            }, 2000);
+        }
+
+        function driverEnding() {
+            gameOver = true;
+            // Прячем человека в кабине, показываем фото монстра
+            if (driverPerson) driverPerson.visible = false;
+            // Создаём спрайт монстра в кабине
+            const monsterPhoto = createMonsterPhoto();
+            monsterPhoto.position.set(0, 1.5, 14.8); // в кабине
+            scene.add(monsterPhoto);
+            camera.position.set(0, 1.7, 14);
+            camera.lookAt(0, 1.5, 15);
+            document.getElementById('ui').innerHTML = '👹 Водитель — это монстр!';
+            document.getElementById('tasks-panel').style.display = 'none';
+            document.getElementById('hint').style.display = 'none';
+        }
+
+        function secretEnding() {
+            gameOver = true;
+            monsterSprite.visible = false;
+            fadeDiv.style.opacity = 1;
+            setTimeout(() => {
+                // Сцена дома
+                while(scene.children.length) scene.remove(scene.children[0]);
+                const floor = new THREE.Mesh(new THREE.PlaneGeometry(10,10), new THREE.MeshStandardMaterial({ color: 0x8a7a6a }));
+                floor.rotation.x = -Math.PI/2; floor.position.y = 0;
+                scene.add(floor);
+                const bed = new THREE.Mesh(new THREE.BoxGeometry(2, 0.5, 1.5), new THREE.MeshStandardMaterial({ color: 0xccaa88 }));
+                bed.position.set(0, 0.25, 0);
+                scene.add(bed);
+                camera.position.set(0, 1.2, 3);
+                camera.lookAt(0, 0.5, 0);
+                controls.enabled = false;
+                document.getElementById('ui').innerHTML = '💤 Ты проснулся дома...';
+                document.getElementById('tasks-panel').style.display = 'none';
+                document.getElementById('hint').style.display = 'none';
+                fadeDiv.style.opacity = 0;
+            }, 2000);
+        }
+
+        // --- Функция создания фото монстра (спрайт) ---
+        function createMonsterPhoto() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            // Рисуем страшное лицо
+            ctx.fillStyle = '#220022';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.font = 'bold 60px "Courier New"';
+            ctx.fillStyle = '#ff0000';
+            ctx.fillText('☠️', 80, 150);
+            ctx.font = 'bold 40px "Courier New"';
+            ctx.fillStyle = '#aa0000';
+            ctx.fillText('MONSTER', 30, 200);
+            // Добавим глаза
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(90, 100, 20, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(166, 100, 20, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(100, 100, 8, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(176, 100, 8, 0, 2*Math.PI);
+            ctx.fill();
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture, emissive: 0x440000, emissiveIntensity: 0.8 });
+            const sprite = new THREE.Sprite(material);
+            sprite.scale.set(1.5, 1.5, 1);
+            return sprite;
+        }
+
+        // --- Обработка взаимодействия (клавиша E) ---
+        document.addEventListener('keydown', (e) => {
+            if (!controls.isLocked || !gameStarted || gameOver) return;
+            
+            if (e.code === 'KeyE') {
+                const raycaster = new THREE.Raycaster(camera.getWorldPosition(new THREE.Vector3()), camera.getWorldDirection(new THREE.Vector3()), 0, 2.5);
+                const intersects = raycaster.intersectObjects(interactiveObjects);
+                if (intersects.length > 0) {
+                    const obj = intersects[0].object;
+                    
+                    // Флешка
+                    if (obj.name === 'usb' && !hasUSB) {
+                        hasUSB = true;
+                        obj.visible = false;
+                        document.getElementById('hint').innerHTML = '[F] — антивирус (активирован) | [WASD] — ходьба';
+                        return;
+                    }
+                    
+                    // Дверь водителя (концовка)
+                    if (obj.name === 'driverDoor' && chaseActive) {
+                        driverEnding();
+                        return;
+                    }
+                    
+                    // Задания
+                    const taskId = obj.userData.taskId;
+                    if (taskId && !tasks[taskId]) {
+                        tasks[taskId] = true;
+                        tasksCompleted++;
+                        updateTaskUI();
+                        if (obj.material) obj.material.emissive?.setHex(0x336699);
+                        if (obj.name === 'suitcase' || obj.name === 'phone' || obj.name === 'portfolio' || obj.name === 'note') {
+                            obj.visible = false;
+                        }
+                    }
+                }
+            }
+            
+            // Секретное оружие (клавиша F)
+            if (e.code === 'KeyF' && hasUSB && chaseActive) {
+                secretEnding();
+            }
+        });
+
+        // --- Создание текстур ---
+        function createConcreteTexture(baseColor = '#4a5e6e') {
+            const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = baseColor; ctx.fillRect(0,0,1024,1024);
+            for (let i=0;i<30000;i++) {
+                ctx.fillStyle = `rgba(70,80,90,${Math.random()*0.4})`;
+                ctx.fillRect(Math.floor(Math.random()*1024), Math.floor(Math.random()*1024), 2, 4);
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // --- Построение поезда (4 вагона) ---
+        trainGroup = new THREE.Group();
+        scene.add(trainGroup);
+
+        const wagonLength = 12;
+        const wagonWidth = 3.0;
+        const wagonHeight = 2.5;
+        const doorWidth = 1.2;
+        const doorHeight = 1.9;
+
+        const wallTex = createConcreteTexture('#5a6e7e');
+        wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+        wallTex.repeat.set(2, 2);
+
+        const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, metalness: 0.2 });
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x3a4e5a, roughness: 0.85, metalness: 0.15 });
+        const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x4a5e6a, roughness: 0.9, metalness: 0.1 });
+        const seatMat = new THREE.MeshStandardMaterial({ color: 0x6b4e3a, roughness: 0.9 });
+        const doorMat = new THREE.MeshStandardMaterial({ color: 0x7a8a9a, roughness: 0.6, metalness: 0.4 });
+
+        for (let w = 0; w < 4; w++) {
+            const wagonGroup = new THREE.Group();
+            wagonGroup.position.z = -w * (wagonLength + 0.5);
+
+            // Пол
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(wagonWidth, 0.1, wagonLength), floorMat);
+            floor.position.y = 0; floor.receiveShadow = true; floor.castShadow = true;
+            wagonGroup.add(floor);
+
+            // Потолок
+            const ceiling = new THREE.Mesh(new THREE.BoxGeometry(wagonWidth, 0.1, wagonLength), ceilingMat);
+            ceiling.position.y = wagonHeight; ceiling.castShadow = true; ceiling.receiveShadow = true;
+            wagonGroup.add(ceiling);
+
+            // Боковые стены
+            const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, wagonHeight, wagonLength), wallMat);
+            leftWall.position.set(-wagonWidth/2 - 0.1, wagonHeight/2, 0);
+            leftWall.castShadow = true; leftWall.receiveShadow = true;
+            wagonGroup.add(leftWall);
+
+            const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, wagonHeight, wagonLength), wallMat);
+            rightWall.position.set(wagonWidth/2 + 0.1, wagonHeight/2, 0);
+            rightWall.castShadow = true; rightWall.receiveShadow = true;
+            wagonGroup.add(rightWall);
+
+            // Передняя стена (кроме последнего)
+            if (w < 3) {
+                const frontWallLeft = new THREE.Mesh(new THREE.BoxGeometry((wagonWidth - doorWidth)/2, wagonHeight, 0.2), wallMat);
+                frontWallLeft.position.set(-doorWidth/2 - (wagonWidth - doorWidth)/4, wagonHeight/2, wagonLength/2 + 0.1);
+                frontWallLeft.castShadow = true; frontWallLeft.receiveShadow = true;
+                wagonGroup.add(frontWallLeft);
+                const frontWallRight = new THREE.Mesh(new THREE.BoxGeometry((wagonWidth - doorWidth)/2, wagonHeight, 0.2), wallMat);
+                frontWallRight.position.set(doorWidth/2 + (wagonWidth - doorWidth)/4, wagonHeight/2, wagonLength/2 + 0.1);
+                frontWallRight.castShadow = true; frontWallRight.receiveShadow = true;
+                wagonGroup.add(frontWallRight);
+                const door = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, doorHeight, 0.1), doorMat);
+                door.position.set(0, doorHeight/2, wagonLength/2 + 0.15);
+                door.castShadow = true; door.receiveShadow = true;
+                wagonGroup.add(door);
+            } else {
+                const backWall = new THREE.Mesh(new THREE.BoxGeometry(wagonWidth, wagonHeight, 0.2), wallMat);
+                backWall.position.set(0, wagonHeight/2, wagonLength/2 + 0.1);
+                backWall.castShadow = true; backWall.receiveShadow = true;
+                wagonGroup.add(backWall);
+            }
+
+            // Задняя стена (кроме первого)
+            if (w > 0) {
+                const backWallLeft = new THREE.Mesh(new THREE.BoxGeometry((wagonWidth - doorWidth)/2, wagonHeight, 0.2), wallMat);
+                backWallLeft.position.set(-doorWidth/2 - (wagonWidth - doorWidth)/4, wagonHeight/2, -wagonLength/2 - 0.1);
+                backWallLeft.castShadow = true; backWallLeft.receiveShadow = true;
+                wagonGroup.add(backWallLeft);
+                const backWallRight = new THREE.Mesh(new THREE.BoxGeometry((wagonWidth - doorWidth)/2, wagonHeight, 0.2), wallMat);
+                backWallRight.position.set(doorWidth/2 + (wagonWidth - doorWidth)/4, wagonHeight/2, -wagonLength/2 - 0.1);
+                backWallRight.castShadow = true; backWallRight.receiveShadow = true;
+                wagonGroup.add(backWallRight);
+                const door = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, doorHeight, 0.1), doorMat);
+                door.position.set(0, doorHeight/2, -wagonLength/2 - 0.15);
+                door.castShadow = true; door.receiveShadow = true;
+                wagonGroup.add(door);
+            } else {
+                const frontWall = new THREE.Mesh(new THREE.BoxGeometry(wagonWidth, wagonHeight, 0.2), wallMat);
+                frontWall.position.set(0, wagonHeight/2, -wagonLength/2 - 0.1);
+                frontWall.castShadow = true; frontWall.receiveShadow = true;
+                wagonGroup.add(frontWall);
+            }
+
+            // Сиденья
+            for (let i = 0; i < 6; i++) {
+                const seatBaseL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6), seatMat);
+                seatBaseL.position.set(-0.9, 0.45, -4 + i * 1.5);
+                seatBaseL.castShadow = true; seatBaseL.receiveShadow = true;
+                wagonGroup.add(seatBaseL);
+                const seatBaseR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6), seatMat);
+                seatBaseR.position.set(0.9, 0.45, -4 + i * 1.5);
+                seatBaseR.castShadow = true; seatBaseR.receiveShadow = true;
+                wagonGroup.add(seatBaseR);
+            }
+
+            trainGroup.add(wagonGroup);
+        }
+
+        // --- Создание людей (20 пассажиров) ---
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xffddbb });
+        const clothesMat1 = new THREE.MeshStandardMaterial({ color: 0x336699 });
+        const clothesMat2 = new THREE.MeshStandardMaterial({ color: 0x993333 });
+        const clothesMat3 = new THREE.MeshStandardMaterial({ color: 0x339933 });
+
+        for (let i = 0; i < 20; i++) {
+            const person = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.8), i%3===0 ? clothesMat1 : (i%3===1 ? clothesMat2 : clothesMat3));
+            body.position.y = 0.4; person.add(body);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.15), skinMat);
+            head.position.y = 0.9; person.add(head);
+            const side = (i % 2 === 0) ? -0.9 : 0.9;
+            const z = -12 + Math.floor(i/2) * 2.2;
+            person.position.set(side, 0.45, z);
+            person.castShadow = true; person.receiveShadow = true;
+            trainGroup.add(person);
+            people.push(person);
+        }
+
+        // --- Интерактивные объекты (задания + флешка) ---
+        function createTaskObject(geometry, material, position, rotation, name, taskId, wagonIndex) {
+            const obj = new THREE.Mesh(geometry, material.clone());
+            obj.position.copy(position);
+            if (rotation) obj.rotation.copy(rotation);
+            obj.name = name;
+            obj.userData.taskId = taskId;
+            obj.castShadow = true; obj.receiveShadow = true;
+            trainGroup.children[wagonIndex].add(obj);
+            interactiveObjects.push(obj);
+            return obj;
+        }
+
+        // ВАГОН 0 (первый)
+        createTaskObject(new THREE.SphereGeometry(0.1), new THREE.MeshStandardMaterial({ color: 0xcc3333, emissive: 0x441111 }), 
+            new THREE.Vector3(0.8, 0.9, 5.5), null, 'button', 'task1', 0);
+        createTaskObject(new THREE.BoxGeometry(0.5, 0.25, 0.4), new THREE.MeshStandardMaterial({ color: 0x8b5a2b }), 
+            new THREE.Vector3(-0.5, 0.2, 3), new THREE.Euler(0, 0.3, 0), 'suitcase', 'task2', 0);
+        const mapCanvas = document.createElement('canvas'); mapCanvas.width = 512; mapCanvas.height = 512;
+        const mCtx = mapCanvas.getContext('2d');
+        mCtx.fillStyle = '#0a0c0e'; mCtx.fillRect(0,0,512,512);
+        mCtx.font = '40px "Courier New"'; mCtx.fillStyle = '#88aaff'; mCtx.fillText('METRO-2', 80,200); mCtx.fillText('№331',180,300);
+        const mapTex = new THREE.CanvasTexture(mapCanvas);
+        createTaskObject(new THREE.BoxGeometry(0.8, 0.6, 0.05), new THREE.MeshStandardMaterial({ map: mapTex, emissive: 0x224466, emissiveIntensity: 0.3 }), 
+            new THREE.Vector3(0, 1.4, 5.5), null, 'map', 'task3', 0);
+        createTaskObject(new THREE.BoxGeometry(0.3, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0x663366, emissiveIntensity: 0.2 }), 
+            new THREE.Vector3(0.5, 0.8, -3), null, 'radio', 'task4', 0);
+        const mirrorFrameMat = new THREE.MeshStandardMaterial({ color: 0xaa9977, roughness: 0.4, metalness: 0.6 });
+        const mirrorSurfaceMat = new THREE.MeshStandardMaterial({ color: 0x445566, emissive: 0x113344, emissiveIntensity: 0.3, roughness: 0.2, metalness: 0.9 });
+        createTaskObject(new THREE.BoxGeometry(0.6, 0.8, 0.05), mirrorFrameMat, new THREE.Vector3(-1.0, 1.2, -5), null, 'mirror', 'task5', 0);
+        const mirrorSurface = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.02), mirrorSurfaceMat);
+        mirrorSurface.position.set(-1.0, 1.2, -5.06); mirrorSurface.name = 'mirror'; mirrorSurface.userData.taskId = 'task5';
+        trainGroup.children[0].add(mirrorSurface); interactiveObjects.push(mirrorSurface);
+
+        // ВАГОН 1
+        createTaskObject(new THREE.CylinderGeometry(0.15, 0.15, 0.4, 8), new THREE.MeshStandardMaterial({ color: 0xcc3333, emissive: 0x331111 }), 
+            new THREE.Vector3(1.0, 0.5, 3), new THREE.Euler(0,0,Math.PI/2), 'fireext', 'task6', 1);
+        createTaskObject(new THREE.BoxGeometry(0.2, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x224466 }), 
+            new THREE.Vector3(-0.6, 0.4, -1), new THREE.Euler(0,0.5,0), 'phone', 'task7', 1);
+        createTaskObject(new THREE.CylinderGeometry(0.1, 0.1, 0.3, 6), new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8, roughness: 0.3 }), 
+            new THREE.Vector3(0.7, 0.6, 5), new THREE.Euler(0,0,Math.PI/2), 'valve', 'task8', 1);
+        const signCanvas = document.createElement('canvas'); signCanvas.width = 256; signCanvas.height = 128;
+        const sCtx = signCanvas.getContext('2d');
+        sCtx.fillStyle = '#0a0a0a'; sCtx.fillRect(0,0,256,128);
+        sCtx.font = '30px "Courier New"'; sCtx.fillStyle = '#ff8888'; sCtx.fillText('331', 80,70);
+        const signTex = new THREE.CanvasTexture(signCanvas);
+        createTaskObject(new THREE.BoxGeometry(0.5, 0.3, 0.05), new THREE.MeshStandardMaterial({ map: signTex, emissive: 0x441111 }), 
+            new THREE.Vector3(-1.1, 1.2, -4), new THREE.Euler(0,Math.PI/2,0), 'sign', 'task9', 1);
+
+        // ВАГОН 2
+        createTaskObject(new THREE.SphereGeometry(0.15), new THREE.MeshStandardMaterial({ color: 0x44aa88, emissive: 0x114433 }), 
+            new THREE.Vector3(-0.8, 0.5, 4), null, 'gas_mask', 'task10', 2);
+        createTaskObject(new THREE.BoxGeometry(0.3, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0xffaa88, emissive: 0x442211 }), 
+            new THREE.Vector3(0.7, 0.5, -2), null, 'medkit', 'task11', 2);
+        createTaskObject(new THREE.BoxGeometry(0.5, 0.2, 0.4), new THREE.MeshStandardMaterial({ color: 0x6b4e3a }), 
+            new THREE.Vector3(-0.4, 0.2, 0), new THREE.Euler(0,0.8,0), 'portfolio', 'task12', 2);
+        createTaskObject(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6), new THREE.MeshStandardMaterial({ color: 0xaa8866, metalness: 0.7 }), 
+            new THREE.Vector3(0.9, 0.7, -4), new THREE.Euler(0,0,Math.PI/3), 'lever', 'task13', 2);
+
+        // ВАГОН 3
+        createTaskObject(new THREE.BoxGeometry(0.3, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0x226688 }), 
+            new THREE.Vector3(0.5, 0.8, 5), null, 'panel', 'task14', 3);
+        const noteCanvas = document.createElement('canvas'); noteCanvas.width = 256; noteCanvas.height = 128;
+        const nCtx = noteCanvas.getContext('2d');
+        nCtx.fillStyle = '#1a1a1a'; nCtx.fillRect(0,0,256,128);
+        nCtx.font = '22px "Courier New"'; nCtx.fillStyle = '#aa8888'; nCtx.fillText('HELP', 70,70);
+        const noteTex = new THREE.CanvasTexture(noteCanvas);
+        createTaskObject(new THREE.BoxGeometry(0.3, 0.2, 0.05), new THREE.MeshStandardMaterial({ map: noteTex, emissive: 0x331111 }), 
+            new THREE.Vector3(-0.7, 1.0, -3), null, 'note', 'task15', 3);
+        createTaskObject(new THREE.SphereGeometry(0.12), new THREE.MeshStandardMaterial({ color: 0xaa2222, emissive: 0x441111 }), 
+            new THREE.Vector3(0, 0.6, -5), null, 'red_lamp', 'task16', 3);
+
+        // --- Флешка (секретный предмет) на полу в первом вагоне ---
+        const usbMat = new THREE.MeshStandardMaterial({ color: 0x00aaff, emissive: 0x004466 });
+        const usb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.2), usbMat);
+        usb.position.set(0, 0.06, 4);
+        usb.rotation.y = 0.5;
+        usb.name = 'usb';
+        trainGroup.children[0].add(usb);
+        interactiveObjects.push(usb);
+
+        // --- Дверь водителя (стеклянная, чтобы было видно человека) ---
+        const driverDoorMat = new THREE.MeshStandardMaterial({ 
+            color: 0xaaccff, 
+            transparent: true, 
+            opacity: 0.4, 
+            roughness: 0.2, 
+            metalness: 0.3,
+            emissive: 0x113344
+        });
+        const driverDoor = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.1), driverDoorMat);
+        driverDoor.position.set(0, 0.9, 14.8);
+        driverDoor.name = 'driverDoor';
+        trainGroup.children[0].add(driverDoor);
+        interactiveObjects.push(driverDoor);
+
+        // --- Человек в кабине водителя (теперь виден через стекло) ---
+        const driverGroup = new THREE.Group();
+        driverGroup.position.set(0, 0.45, 14.5); // сидит
+        const driverBody = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.8), new THREE.MeshStandardMaterial({ color: 0x224466 }));
+        driverBody.position.y = 0.4;
+        driverGroup.add(driverBody);
+        const driverHead = new THREE.Mesh(new THREE.SphereGeometry(0.15), skinMat);
+        driverHead.position.y = 0.9;
+        driverGroup.add(driverHead);
+        // Добавим фуражку проводника
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0x224466 }));
+        cap.position.y = 1.0;
+        driverGroup.add(cap);
+        driverGroup.castShadow = true;
+        driverGroup.receiveShadow = true;
+        trainGroup.children[0].add(driverGroup);
+        driverPerson = driverGroup;
+
+        // Добавим свет внутри кабины, чтобы человека было лучше видно
+        const cabinLight = new THREE.PointLight(0xffeedd, 1.0, 5);
+        cabinLight.position.set(0, 1.5, 14.2);
+        trainGroup.children[0].add(cabinLight);
+        interiorLights.push(cabinLight);
+
+        // --- Освещение (мерцающие лампы в вагонах) ---
+        for (let w = 0; w < 4; w++) {
+            for (let i = 0; i < 6; i++) {
+                const light = new THREE.PointLight(0xcceeff, 0.8, 10);
+                light.position.set(0, 2.3, -4 + i * 2.5);
+                trainGroup.children[w].add(light);
+                interiorLights.push(light);
+            }
+        }
+
+        // --- Пыль ---
+        const dustGeo = new THREE.BufferGeometry();
+        const dustPositions = new Float32Array(2000 * 3);
+        for (let i = 0; i < 2000 * 3; i+=3) {
+            dustPositions[i] = (Math.random() - 0.5) * 20;
+            dustPositions[i+1] = (Math.random() - 0.5) * 6 + 1.5;
+            dustPositions[i+2] = (Math.random() - 0.5) * 60;
+        }
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+        const dustMat = new THREE.PointsMaterial({ color: 0xaaccff, size: 0.05, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending });
+        const dust = new THREE.Points(dustGeo, dustMat);
+        trainGroup.add(dust);
+
+        // --- Глаза (аномалия) ---
+        eyeGroup = new THREE.Group();
+        const eyeMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            emissive: 0x442222,
+            emissiveIntensity: 0.6,
+            map: (() => {
+                const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(32,32,25,0,2*Math.PI); ctx.fill();
+                ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(40,30,10,0,2*Math.PI); ctx.fill();
+                ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(44,26,4,0,2*Math.PI); ctx.fill();
+                return new THREE.CanvasTexture(canvas);
+            })()
+        });
+        for (let i = 0; i < 120; i++) {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), eyeMaterial.clone());
+            const wagonIdx = Math.floor(Math.random() * 4);
+            const wagon = trainGroup.children[wagonIdx];
+            const x = (Math.random() - 0.5) * 2.5;
+            const y = Math.random() * 2.2 + 0.2;
+            const z = (Math.random() - 0.5) * 11;
+            eye.position.set(x, y, z);
+            eye.lookAt(new THREE.Vector3(x*2, y, z*2));
+            eye.scale.set(0,0,0);
+            wagon.add(eye);
+            eyeGroup.add(eye);
+        }
+
+        // --- МОНСТР (спрайт-фото) ---
+        monsterSprite = createMonsterPhoto();
+        monsterSprite.position.set(0, 1.5, -20); // начальная позиция вдали
+        monsterSprite.visible = false;
+        scene.add(monsterSprite);
+
+        // --- Запуск игры ---
+        startBtn.addEventListener('click', () => {
+            menu.style.display = 'none';
+            gameStarted = true;
+            controls.enabled = true;
+            controls.lock();
+        });
+
+        // --- Анимация ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            if (!gameStarted) {
+                composer.render();
+                requestAnimationFrame(animate);
+                return;
+            }
+
+            const delta = Math.min(clock.getDelta(), 0.1);
+            const time = performance.now() * 0.001;
+
+            // Движение игрока
+            if (controls.isLocked && !gameOver) {
+                velocity.z -= velocity.z * 10.0 * delta;
+                velocity.x -= velocity.x * 10.0 * delta;
+
+                direction.z = Number(moveState.forward) - Number(moveState.backward);
+                direction.x = Number(moveState.right) - Number(moveState.left);
+                direction.normalize();
+
+                if (moveState.forward || moveState.backward) velocity.z -= direction.z * moveState.speed * delta * 12;
+                if (moveState.left || moveState.right) velocity.x -= direction.x * moveState.speed * delta * 12;
+
+                controls.moveRight(-velocity.x * delta);
+                controls.moveForward(-velocity.z * delta);
+
+                // Коллизия
+                const pos = camera.position;
+                if (pos.x > 1.3) camera.position.x = 1.3;
+                if (pos.x < -1.3) camera.position.x = -1.3;
+                if (pos.y < 1.2) camera.position.y = 1.2;
+                if (pos.y > 2.1) camera.position.y = 2.1;
+                if (pos.z > 6) camera.position.z = 6;
+                if (pos.z < - (4 * wagonLength + 0.5 * 3) - 2) camera.position.z = - (4 * wagonLength + 0.5 * 3) - 2;
+            }
+
+            // Движение монстра-спрайта к игроку (погоня)
+            if (chaseActive && monsterSprite.visible && !gameOver) {
+                const dir = new THREE.Vector3().subVectors(camera.position, monsterSprite.position).normalize();
+                monsterSprite.position.addScaledVector(dir, 0.03);
+                // Проверка столкновения
+                if (camera.position.distanceTo(monsterSprite.position) < 2.0) {
+                    badEnding();
+                }
+            }
+
+            // Мерцание света
+            interiorLights.forEach((light, i) => {
+                light.intensity = 0.7 + Math.sin(time * 19 + i) * 0.2;
+            });
+
+            // Случайный глитч
+            if (Math.random() < 0.01) {
+                glitchPass.goWild = true;
+                setTimeout(() => glitchPass.goWild = false, 150);
+            }
+
+            // Анимация глаз (появляются после выполнения всех заданий)
+            if (allTasksFinished && !gameOver) {
+                eyeGroup.children.forEach((eye, idx) => {
+                    if (eye.scale.x < 1) eye.scale.set(1,1,1);
+                    else eye.scale.setScalar(1 + Math.sin(time * 3 + idx) * 0.1);
+                });
+            }
+
+            composer.render();
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+        // --- Ресайз ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- Инфразвук ---
+        try {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioContext.createOscillator();
+            osc.frequency.value = 19;
+            const gain = audioContext.createGain();
+            gain.gain.value = 0.05;
+            osc.connect(gain).connect(audioContext.destination);
+            osc.start();
+            document.addEventListener('click', () => { if (audioContext.state === 'suspended') audioContext.resume(); }, { once: true });
+        } catch(e) {}
+    </script>
+</body>
+</html>
